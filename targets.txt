@@ -1,0 +1,15 @@
+# VulnPrioritizer - Target List
+# Supported formats:
+#   Single IP      : 192.168.1.1
+#   IP Range CIDR  : 192.168.1.0/24
+#   IP Range dash  : 192.168.1.50-100
+#   Hostname       : example.com
+#   Public test    : scanme.nmap.org
+#
+# Lines starting with # are ignored
+# Blank lines are ignored
+
+scanme.nmap.org
+192.168.1.1
+192.168.1.50-100
+10.0.0.5

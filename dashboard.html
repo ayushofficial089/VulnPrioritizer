@@ -1,0 +1,1359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="description" content="VulnPrioritizer — Interactive Security Dashboard"/>
+<title>VulnPrioritizer Dashboard</title>
+<style>
+/* ════════════════════════════════════════════════════════
+   RESET & VARIABLES
+════════════════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:         #080c14;
+  --bg2:        #0d1220;
+  --surface:    #111827;
+  --surface2:   #1a2235;
+  --surface3:   #212d42;
+  --border:     #1f2d45;
+  --border2:    #2a3f5f;
+  --accent:     #00d4ff;
+  --accent2:    #7c3aed;
+  --accent3:    #10b981;
+  --red:        #ef4444;
+  --orange:     #f97316;
+  --yellow:     #eab308;
+  --green:      #22c55e;
+  --blue:       #3b82f6;
+  --text:       #e2e8f0;
+  --text2:      #94a3b8;
+  --text3:      #475569;
+  --glow:       0 0 20px rgba(0, 212, 255, 0.15);
+  --glow2:      0 0 40px rgba(0, 212, 255, 0.08);
+  --radius:     12px;
+  --radius2:    8px;
+  --shadow:     0 8px 32px rgba(0,0,0,0.5);
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ════════════════════════════════════════════════════════
+   ANIMATED BACKGROUND GRID
+════════════════════════════════════════════════════════ */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none; z-index: 0;
+}
+
+/* ════════════════════════════════════════════════════════
+   SCROLLBAR
+════════════════════════════════════════════════════════ */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+/* ════════════════════════════════════════════════════════
+   TOPBAR
+════════════════════════════════════════════════════════ */
+.topbar {
+  position: sticky; top: 0; z-index: 100;
+  background: rgba(8,12,20,0.92);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border);
+  padding: 0 28px;
+  display: flex; align-items: center; justify-content: space-between;
+  height: 60px;
+}
+.topbar-brand { display: flex; align-items: center; gap: 12px; }
+.brand-icon {
+  width: 36px; height: 36px; border-radius: 8px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px; box-shadow: 0 0 16px rgba(0,212,255,0.4);
+  animation: pulse-glow 3s ease-in-out infinite;
+}
+@keyframes pulse-glow {
+  0%,100% { box-shadow: 0 0 16px rgba(0,212,255,0.4); }
+  50%      { box-shadow: 0 0 30px rgba(0,212,255,0.8); }
+}
+.brand-name { font-size: 1.1rem; font-weight: 700; letter-spacing: -0.3px; }
+.brand-name span { color: var(--accent); }
+.brand-tag { font-size: 0.68rem; color: var(--text2); font-weight: 400; }
+
+.topbar-right { display: flex; align-items: center; gap: 12px; }
+.scan-badge {
+  display: flex; align-items: center; gap: 6px;
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: 20px; padding: 5px 12px;
+  font-size: 0.75rem; color: var(--text2);
+}
+.dot-live {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--accent3);
+  box-shadow: 0 0 8px var(--accent3);
+  animation: blink 2s ease-in-out infinite;
+}
+@keyframes blink { 0%,100% { opacity:1; } 50% { opacity:0.3; } }
+
+.btn-load {
+  display: flex; align-items: center; gap: 6px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border: none; border-radius: var(--radius2);
+  padding: 7px 16px; color: #fff;
+  font-size: 0.8rem; font-weight: 600; cursor: pointer;
+  transition: opacity 0.2s, transform 0.2s;
+  box-shadow: 0 0 20px rgba(0,212,255,0.3);
+}
+.btn-load:hover { opacity: 0.85; transform: translateY(-1px); }
+
+/* ════════════════════════════════════════════════════════
+   LAYOUT
+════════════════════════════════════════════════════════ */
+.layout { display: flex; min-height: calc(100vh - 60px); position: relative; z-index: 1; }
+
+/* ── Sidebar ── */
+.sidebar {
+  width: 220px; flex-shrink: 0;
+  background: var(--bg2);
+  border-right: 1px solid var(--border);
+  padding: 20px 12px;
+  position: sticky; top: 60px;
+  height: calc(100vh - 60px);
+  overflow-y: auto;
+}
+.sidebar-section { margin-bottom: 24px; }
+.sidebar-label {
+  font-size: 0.66rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 1.5px;
+  color: var(--text3); padding: 0 10px; margin-bottom: 6px;
+}
+.nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 10px; border-radius: var(--radius2);
+  cursor: pointer; font-size: 0.84rem; color: var(--text2);
+  transition: all 0.2s; border: 1px solid transparent;
+  margin-bottom: 2px; user-select: none;
+}
+.nav-item:hover { background: var(--surface2); color: var(--text); }
+.nav-item.active {
+  background: rgba(0,212,255,0.1);
+  border-color: rgba(0,212,255,0.2);
+  color: var(--accent);
+  box-shadow: inset 0 0 20px rgba(0,212,255,0.05);
+}
+.nav-icon { font-size: 1rem; width: 20px; text-align: center; }
+.nav-badge {
+  margin-left: auto; background: var(--surface3);
+  border-radius: 10px; padding: 1px 7px;
+  font-size: 0.68rem; color: var(--text2);
+}
+.nav-item.active .nav-badge { background: rgba(0,212,255,0.15); color: var(--accent); }
+
+/* Sidebar risk summary */
+.risk-sidebar { padding: 0 4px; }
+.risk-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 8px; border-radius: 6px; margin-bottom: 3px;
+  font-size: 0.78rem; cursor: pointer; transition: background 0.2s;
+}
+.risk-row:hover { background: var(--surface2); }
+.risk-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.risk-name { flex: 1; margin-left: 8px; }
+.risk-num { font-weight: 600; }
+
+/* ── Main ── */
+.main { flex: 1; padding: 24px; overflow: hidden; }
+
+/* ════════════════════════════════════════════════════════
+   TABS / PAGES
+════════════════════════════════════════════════════════ */
+.page { display: none; }
+.page.active { display: block; animation: fadeUp 0.35s ease; }
+@keyframes fadeUp {
+  from { opacity:0; transform:translateY(12px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+
+/* ════════════════════════════════════════════════════════
+   PAGE HEADER
+════════════════════════════════════════════════════════ */
+.page-header {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  margin-bottom: 24px; gap: 16px; flex-wrap: wrap;
+}
+.page-title { font-size: 1.4rem; font-weight: 700; letter-spacing: -0.5px; }
+.page-title span { color: var(--accent); }
+.page-subtitle { font-size: 0.82rem; color: var(--text2); margin-top: 3px; }
+.page-actions { display: flex; gap: 8px; }
+
+/* ════════════════════════════════════════════════════════
+   STAT CARDS
+════════════════════════════════════════════════════════ */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px; margin-bottom: 20px;
+}
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  position: relative; overflow: hidden;
+  transition: transform 0.25s, border-color 0.25s, box-shadow 0.25s;
+  cursor: default;
+}
+.stat-card:hover { transform: translateY(-4px); border-color: var(--border2); box-shadow: var(--shadow); }
+.stat-card::after {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: var(--c, var(--accent));
+}
+.stat-card::before {
+  content: '';
+  position: absolute; bottom: -20px; right: -20px;
+  width: 80px; height: 80px; border-radius: 50%;
+  background: radial-gradient(circle, var(--c, var(--accent)) 0%, transparent 70%);
+  opacity: 0.06;
+}
+.stat-icon { font-size: 1.5rem; margin-bottom: 10px; }
+.stat-val {
+  font-size: 2rem; font-weight: 800; line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.stat-label { font-size: 0.74rem; color: var(--text2); margin-top: 5px; text-transform: uppercase; letter-spacing: 0.5px; }
+.stat-delta { font-size: 0.7rem; margin-top: 4px; }
+
+/* ════════════════════════════════════════════════════════
+   SECTION / CARDS
+════════════════════════════════════════════════════════ */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+@media(max-width:900px) { .grid-2,.grid-3 { grid-template-columns:1fr; } }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+}
+.card-title {
+  font-size: 0.88rem; font-weight: 600;
+  color: var(--text2); text-transform: uppercase;
+  letter-spacing: 0.5px; margin-bottom: 16px;
+  display: flex; align-items: center; gap: 8px;
+}
+.card-title-icon { font-size: 1rem; }
+
+/* ════════════════════════════════════════════════════════
+   CANVAS CHARTS
+════════════════════════════════════════════════════════ */
+.chart-wrap { position: relative; }
+canvas { max-width: 100%; }
+
+/* ════════════════════════════════════════════════════════
+   SERVICE BARS
+════════════════════════════════════════════════════════ */
+.svc-bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.svc-name { width: 80px; font-size: 0.76rem; color: var(--text2); text-align: right; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.svc-track { flex: 1; height: 8px; background: var(--surface2); border-radius: 4px; overflow: hidden; }
+.svc-fill  { height: 100%; border-radius: 4px; transition: width 1s cubic-bezier(0.4,0,0.2,1); }
+.svc-count { font-size: 0.74rem; color: var(--text2); width: 24px; text-align: right; flex-shrink: 0; }
+
+/* ════════════════════════════════════════════════════════
+   HOSTS TABLE
+════════════════════════════════════════════════════════ */
+.filter-bar {
+  display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap;
+}
+.filter-input {
+  flex: 1; min-width: 200px;
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: var(--radius2); padding: 9px 14px;
+  color: var(--text); font-size: 0.84rem; outline: none;
+  transition: border-color 0.2s;
+}
+.filter-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,212,255,0.08); }
+.filter-select {
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: var(--radius2); padding: 9px 12px;
+  color: var(--text); font-size: 0.84rem; cursor: pointer; outline: none;
+}
+
+.table-wrap { overflow-x: auto; border-radius: var(--radius2); }
+.data-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+.data-table th {
+  background: var(--surface2); padding: 10px 14px;
+  text-align: left; font-size: 0.72rem;
+  text-transform: uppercase; letter-spacing: 0.5px;
+  color: var(--text3); border-bottom: 1px solid var(--border);
+  white-space: nowrap; cursor: pointer; user-select: none;
+}
+.data-table th:hover { color: var(--accent); }
+.data-table td { padding: 10px 14px; border-bottom: 1px solid rgba(31,45,69,0.5); vertical-align: middle; }
+.data-table tr:last-child td { border-bottom: none; }
+.data-table tbody tr { transition: background 0.15s; }
+.data-table tbody tr:hover { background: rgba(0,212,255,0.03); }
+
+/* Expandable rows */
+.expand-btn {
+  background: none; border: none; cursor: pointer;
+  color: var(--text2); font-size: 0.75rem; padding: 2px 6px;
+  border-radius: 4px; transition: color 0.2s, background 0.2s;
+}
+.expand-btn:hover { color: var(--accent); background: rgba(0,212,255,0.08); }
+.detail-row { background: var(--bg2) !important; }
+.detail-row td { padding: 0 !important; }
+.detail-content { padding: 12px 20px 16px; display: none; }
+.detail-content.open { display: block; }
+.detail-mini-table { width: 100%; font-size: 0.78rem; }
+.detail-mini-table th {
+  background: var(--surface3); padding: 6px 10px;
+  font-size: 0.68rem; color: var(--text3);
+  letter-spacing: 0.5px; text-transform: uppercase;
+  cursor: default;
+}
+.detail-mini-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); }
+
+/* ════════════════════════════════════════════════════════
+   BADGES
+════════════════════════════════════════════════════════ */
+.badge {
+  display: inline-block; padding: 2px 9px; border-radius: 20px;
+  font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+.b-critical { background: rgba(239,68,68,0.15);  color: #ef4444; border:1px solid rgba(239,68,68,0.3); }
+.b-high     { background: rgba(249,115,22,0.15); color: #f97316; border:1px solid rgba(249,115,22,0.3); }
+.b-medium   { background: rgba(234,179,8,0.15);  color: #eab308; border:1px solid rgba(234,179,8,0.3); }
+.b-low      { background: rgba(34,197,94,0.15);  color: #22c55e; border:1px solid rgba(34,197,94,0.3); }
+.b-info     { background: rgba(59,130,246,0.15); color: #3b82f6; border:1px solid rgba(59,130,246,0.3); }
+.b-up       { background: rgba(34,197,94,0.12);  color: #22c55e; border:1px solid rgba(34,197,94,0.25); }
+.b-down     { background: rgba(239,68,68,0.12);  color: #ef4444; border:1px solid rgba(239,68,68,0.25); }
+.b-open     { background: rgba(34,197,94,0.12);  color: #22c55e; border:1px solid rgba(34,197,94,0.25); }
+.b-filtered { background: rgba(234,179,8,0.12);  color: #eab308; border:1px solid rgba(234,179,8,0.25); }
+.b-closed   { background: rgba(71,85,105,0.15);  color: #64748b; border:1px solid rgba(71,85,105,0.3); }
+
+/* ════════════════════════════════════════════════════════
+   RISK PAGE
+════════════════════════════════════════════════════════ */
+.risk-list { display: flex; flex-direction: column; gap: 10px; }
+.risk-item {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: var(--radius2); padding: 14px 16px;
+  display: flex; align-items: center; gap: 14px;
+  transition: border-color 0.2s, transform 0.2s;
+}
+.risk-item:hover { transform: translateX(4px); border-color: var(--border2); }
+.risk-item-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.risk-item-info { flex: 1; min-width: 0; }
+.risk-item-host { font-size: 0.88rem; font-weight: 600; font-family: monospace; }
+.risk-item-detail { font-size: 0.75rem; color: var(--text2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.risk-item-right { text-align: right; flex-shrink: 0; }
+.risk-item-port { font-size: 1rem; font-weight: 700; font-family: monospace; }
+.risk-item-svc  { font-size: 0.72rem; color: var(--text2); }
+
+/* ════════════════════════════════════════════════════════
+   TIMELINE LOG
+════════════════════════════════════════════════════════ */
+.timeline { position: relative; padding-left: 28px; }
+.timeline::before {
+  content: '';
+  position: absolute; left: 8px; top: 0; bottom: 0; width: 2px;
+  background: linear-gradient(to bottom, var(--accent), var(--accent2), transparent);
+}
+.tl-item { position: relative; margin-bottom: 20px; }
+.tl-dot {
+  position: absolute; left: -24px; top: 4px;
+  width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid var(--surface);
+}
+.tl-time { font-size: 0.7rem; color: var(--text3); margin-bottom: 3px; font-family: monospace; }
+.tl-msg  { font-size: 0.84rem; }
+.tl-info    .tl-dot { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.tl-success .tl-dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+.tl-warn    .tl-dot { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); }
+.tl-error   .tl-dot { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+/* ════════════════════════════════════════════════════════
+   EMPTY / LOADING STATE
+════════════════════════════════════════════════════════ */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; min-height: 60vh; gap: 16px;
+  text-align: center;
+}
+.empty-icon { font-size: 4rem; opacity: 0.3; }
+.empty-title { font-size: 1.2rem; font-weight: 600; color: var(--text2); }
+.empty-sub { font-size: 0.84rem; color: var(--text3); max-width: 320px; line-height: 1.6; }
+.drop-zone {
+  border: 2px dashed var(--border2);
+  border-radius: var(--radius);
+  padding: 40px 60px;
+  cursor: pointer; transition: all 0.2s;
+  background: rgba(0,212,255,0.02);
+}
+.drop-zone:hover, .drop-zone.drag-over {
+  border-color: var(--accent);
+  background: rgba(0,212,255,0.06);
+  box-shadow: 0 0 30px rgba(0,212,255,0.1);
+}
+.drop-zone-icon { font-size: 2.5rem; margin-bottom: 10px; }
+.drop-zone-label { font-size: 0.88rem; color: var(--text2); }
+.drop-zone-sub { font-size: 0.76rem; color: var(--text3); margin-top: 4px; }
+
+/* ════════════════════════════════════════════════════════
+   BUTTONS
+════════════════════════════════════════════════════════ */
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 16px; border-radius: var(--radius2);
+  border: 1px solid var(--border2);
+  background: var(--surface2); color: var(--text);
+  font-size: 0.8rem; font-weight: 500; cursor: pointer;
+  transition: all 0.2s;
+}
+.btn:hover { background: var(--surface3); border-color: var(--accent); color: var(--accent); }
+.btn-accent {
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border: none; color: #fff;
+  box-shadow: 0 0 20px rgba(0,212,255,0.2);
+}
+.btn-accent:hover { opacity: 0.85; color: #fff; }
+.btn-sm { padding: 5px 10px; font-size: 0.74rem; }
+
+/* ════════════════════════════════════════════════════════
+   GLOW DIVIDER
+════════════════════════════════════════════════════════ */
+.glow-hr {
+  border: none; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  margin: 20px 0; opacity: 0.25;
+}
+
+/* ════════════════════════════════════════════════════════
+   CODE CHIP
+════════════════════════════════════════════════════════ */
+code {
+  font-family: 'Cascadia Code','Fira Code','Consolas',monospace;
+  font-size: 0.82em;
+  background: var(--surface2); color: var(--accent);
+  padding: 1px 6px; border-radius: 4px;
+  border: 1px solid var(--border);
+}
+
+/* ════════════════════════════════════════════════════════
+   NOTIFICATION TOAST
+════════════════════════════════════════════════════════ */
+.toast {
+  position: fixed; bottom: 24px; right: 24px; z-index: 9999;
+  background: var(--surface); border: 1px solid var(--border2);
+  border-radius: var(--radius); padding: 12px 18px;
+  font-size: 0.84rem; box-shadow: var(--shadow);
+  display: flex; align-items: center; gap: 10px;
+  animation: slideIn 0.3s ease;
+  border-left: 3px solid var(--accent);
+}
+@keyframes slideIn {
+  from { transform: translateX(120%); opacity:0; }
+  to   { transform: translateX(0); opacity:1; }
+}
+.toast.hide { animation: slideOut 0.3s ease forwards; }
+@keyframes slideOut {
+  to { transform: translateX(120%); opacity:0; }
+}
+
+/* ════════════════════════════════════════════════════════
+   MISC
+════════════════════════════════════════════════════════ */
+.mono { font-family: monospace; }
+.text-accent { color: var(--accent); }
+.text-muted  { color: var(--text2); }
+.mb-0 { margin-bottom: 0 !important; }
+.mt-auto { margin-top: auto; }
+.full-card { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+
+<!-- Hidden file input -->
+<input type="file" id="file-input" accept=".json" style="display:none"/>
+
+<!-- ══════════════════════════════════════════════════════
+     TOPBAR
+══════════════════════════════════════════════════════ -->
+<nav class="topbar">
+  <div class="topbar-brand">
+    <div class="brand-icon">🔍</div>
+    <div>
+      <div class="brand-name">Vuln<span>Prioritizer</span></div>
+      <div class="brand-tag">Network Security Dashboard</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div class="scan-badge">
+      <div class="dot-live"></div>
+      <span id="top-scan-time">No data loaded</span>
+    </div>
+    <button class="btn-load" onclick="document.getElementById('file-input').click()">
+      📂 Load report.json
+    </button>
+  </div>
+</nav>
+
+<!-- ══════════════════════════════════════════════════════
+     LAYOUT
+══════════════════════════════════════════════════════ -->
+<div class="layout">
+
+  <!-- ── Sidebar ── -->
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-label">Navigation</div>
+      <div class="nav-item active" onclick="showPage('overview')" id="nav-overview">
+        <span class="nav-icon">🏠</span> Overview
+      </div>
+      <div class="nav-item" onclick="showPage('hosts')" id="nav-hosts">
+        <span class="nav-icon">🖥️</span> Hosts
+        <span class="nav-badge" id="nb-hosts">0</span>
+      </div>
+      <div class="nav-item" onclick="showPage('services')" id="nav-services">
+        <span class="nav-icon">⚙️</span> Services
+        <span class="nav-badge" id="nb-services">0</span>
+      </div>
+      <div class="nav-item" onclick="showPage('risk')" id="nav-risk">
+        <span class="nav-icon">🚨</span> Risk Analysis
+        <span class="nav-badge" id="nb-risk">0</span>
+      </div>
+      <div class="nav-item" onclick="showPage('log')" id="nav-log">
+        <span class="nav-icon">📋</span> Scan Log
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Risk Summary</div>
+      <div class="risk-sidebar" id="sidebar-risk">
+        <div style="color:var(--text3);font-size:0.78rem;padding:8px;">No data</div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Actions</div>
+      <div class="nav-item" onclick="exportCSV()">
+        <span class="nav-icon">📄</span> Export CSV
+      </div>
+      <div class="nav-item" onclick="window.print()">
+        <span class="nav-icon">🖨️</span> Print Report
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── Main ── -->
+  <main class="main">
+
+    <!-- ══ EMPTY STATE ══ -->
+    <div id="page-empty" class="page active">
+      <div class="empty-state">
+        <div class="empty-icon">🛡️</div>
+        <div class="empty-title">VulnPrioritizer Dashboard</div>
+        <div class="empty-sub">Load a <code>report.json</code> file generated by VulnPrioritizer to view your scan results.</div>
+        <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+          <div class="drop-zone-icon">📂</div>
+          <div class="drop-zone-label">Click or drag & drop <code>report.json</code> here</div>
+          <div class="drop-zone-sub">Or click <strong>Load report.json</strong> in the top-right</div>
+        </div>
+        <button class="btn btn-accent" onclick="loadDemo()">⚡ Load Demo Data</button>
+      </div>
+    </div>
+
+    <!-- ══ OVERVIEW ══ -->
+    <div id="page-overview" class="page">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Security <span>Overview</span></div>
+          <div class="page-subtitle" id="ov-subtitle">Scan summary and statistics</div>
+        </div>
+      </div>
+
+      <!-- Stat cards -->
+      <div class="stat-grid" id="stat-grid"></div>
+
+      <div class="grid-2">
+        <!-- Risk donut -->
+        <div class="card">
+          <div class="card-title"><span class="card-title-icon">🎯</span> Risk Distribution</div>
+          <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap;">
+            <div style="position:relative;width:160px;height:160px;flex-shrink:0;">
+              <canvas id="donut-canvas" width="160" height="160"></canvas>
+              <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;">
+                <div style="font-size:1.6rem;font-weight:800;" id="donut-total">0</div>
+                <div style="font-size:0.68rem;color:var(--text2);">OPEN PORTS</div>
+              </div>
+            </div>
+            <div id="donut-legend" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+        </div>
+
+        <!-- Top services bar -->
+        <div class="card">
+          <div class="card-title"><span class="card-title-icon">📊</span> Top Services</div>
+          <div id="svc-bars"></div>
+        </div>
+      </div>
+
+      <!-- Hosts at a glance -->
+      <div class="card">
+        <div class="card-title"><span class="card-title-icon">🖥️</span> Hosts at a Glance</div>
+        <div class="table-wrap">
+          <table class="data-table" id="glance-table">
+            <thead>
+              <tr>
+                <th>IP Address</th>
+                <th>Hostname</th>
+                <th>Status</th>
+                <th>OS</th>
+                <th>Open Ports</th>
+                <th>Top Risk</th>
+              </tr>
+            </thead>
+            <tbody id="glance-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ HOSTS ══ -->
+    <div id="page-hosts" class="page">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Host <span>Details</span></div>
+          <div class="page-subtitle">Expand each host to view port-level findings</div>
+        </div>
+        <div class="page-actions">
+          <button class="btn btn-sm" onclick="expandAllHosts()">⊞ Expand All</button>
+          <button class="btn btn-sm" onclick="collapseAllHosts()">⊟ Collapse All</button>
+        </div>
+      </div>
+      <div class="filter-bar">
+        <input class="filter-input" type="text" id="host-filter" placeholder="🔍  Filter by IP, hostname, service, port, OS…" oninput="filterHosts()"/>
+        <select class="filter-select" id="host-status-filter" onchange="filterHosts()">
+          <option value="">All statuses</option>
+          <option value="up">Online</option>
+          <option value="down">Offline</option>
+        </select>
+        <select class="filter-select" id="host-risk-filter" onchange="filterHosts()">
+          <option value="">All risk levels</option>
+          <option value="CRITICAL">Critical</option>
+          <option value="HIGH">High</option>
+          <option value="MEDIUM">Medium</option>
+          <option value="LOW">Low</option>
+        </select>
+      </div>
+      <div id="host-cards-container"></div>
+    </div>
+
+    <!-- ══ SERVICES ══ -->
+    <div id="page-services" class="page">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Service <span>Inventory</span></div>
+          <div class="page-subtitle">All discovered services across all hosts</div>
+        </div>
+      </div>
+      <div class="filter-bar">
+        <input class="filter-input" type="text" id="svc-filter" placeholder="🔍  Filter by service, port, IP, version…" oninput="filterServices()"/>
+        <select class="filter-select" id="svc-state-filter" onchange="filterServices()">
+          <option value="">All states</option>
+          <option value="open">Open</option>
+          <option value="filtered">Filtered</option>
+          <option value="closed">Closed</option>
+        </select>
+        <select class="filter-select" id="svc-risk-filter" onchange="filterServices()">
+          <option value="">All risk levels</option>
+          <option value="CRITICAL">Critical</option>
+          <option value="HIGH">High</option>
+          <option value="MEDIUM">Medium</option>
+          <option value="LOW">Low</option>
+          <option value="INFO">Info</option>
+        </select>
+      </div>
+      <div class="card mb-0">
+        <div class="table-wrap">
+          <table class="data-table" id="svc-table">
+            <thead>
+              <tr>
+                <th onclick="sortSvcTable(0)">IP ↕</th>
+                <th onclick="sortSvcTable(1)">Port ↕</th>
+                <th onclick="sortSvcTable(2)">Protocol</th>
+                <th onclick="sortSvcTable(3)">State ↕</th>
+                <th onclick="sortSvcTable(4)">Service ↕</th>
+                <th onclick="sortSvcTable(5)">Version</th>
+                <th onclick="sortSvcTable(6)">Risk ↕</th>
+                <th>CPE</th>
+              </tr>
+            </thead>
+            <tbody id="svc-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ RISK ANALYSIS ══ -->
+    <div id="page-risk" class="page">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Risk <span>Analysis</span></div>
+          <div class="page-subtitle">Prioritised findings sorted by severity</div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:20px;">
+        <div class="card">
+          <div class="card-title"><span class="card-title-icon">📈</span> Risk by Host</div>
+          <canvas id="bar-canvas" height="200"></canvas>
+        </div>
+        <div class="card">
+          <div class="card-title"><span class="card-title-icon">🔥</span> Critical Findings</div>
+          <div id="crit-list" class="risk-list"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span class="card-title-icon">🚨</span> All Risky Ports (CRITICAL + HIGH)</div>
+        <div id="risk-all-list" class="risk-list"></div>
+      </div>
+    </div>
+
+    <!-- ══ SCAN LOG ══ -->
+    <div id="page-log" class="page">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Scan <span>Metadata</span></div>
+          <div class="page-subtitle">Raw scan information and timeline</div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title"><span class="card-title-icon">ℹ️</span> Scan Info</div>
+          <div id="meta-info" style="font-size:0.84rem;line-height:2;"></div>
+        </div>
+        <div class="card">
+          <div class="card-title"><span class="card-title-icon">⏱️</span> Event Timeline</div>
+          <div class="timeline" id="timeline"></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px;">
+        <div class="card-title"><span class="card-title-icon">📦</span> Raw JSON</div>
+        <pre id="raw-json" style="font-size:0.72rem;color:var(--text2);overflow-x:auto;max-height:400px;background:var(--bg2);padding:14px;border-radius:var(--radius2);border:1px solid var(--border);"></pre>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     JAVASCRIPT
+══════════════════════════════════════════════════════ -->
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let DATA = null;
+const RISK_ORDER = { CRITICAL:0, HIGH:1, MEDIUM:2, LOW:3, INFO:4 };
+const RISK_COLORS = {
+  CRITICAL: '#ef4444', HIGH: '#f97316', MEDIUM: '#eab308',
+  LOW: '#22c55e', INFO: '#3b82f6'
+};
+const SVC_GRAD = [
+  '#00d4ff','#7c3aed','#10b981','#f97316','#eab308',
+  '#ef4444','#8b5cf6','#06b6d4','#84cc16','#ec4899'
+];
+
+// ── Page navigation ─────────────────────────────────────────────────────────
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  document.getElementById('nav-' + name).classList.add('active');
+  if (name === 'risk') drawBarChart();
+}
+
+// ── File loading ─────────────────────────────────────────────────────────────
+document.getElementById('file-input').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = ev => { try { loadData(JSON.parse(ev.target.result)); toast('✅ Report loaded: ' + f.name); } catch { toast('❌ Invalid JSON file', 'error'); } };
+  r.readAsText(f);
+});
+
+// Drag & drop
+const dz = document.getElementById('drop-zone');
+document.body.addEventListener('dragover', e => { e.preventDefault(); if(dz) dz.classList.add('drag-over'); });
+document.body.addEventListener('dragleave', () => { if(dz) dz.classList.remove('drag-over'); });
+document.body.addEventListener('drop', e => {
+  e.preventDefault();
+  if(dz) dz.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (!f || !f.name.endsWith('.json')) { toast('⚠️ Please drop a .json file', 'warn'); return; }
+  const r = new FileReader();
+  r.onload = ev => { try { loadData(JSON.parse(ev.target.result)); toast('✅ Report loaded: ' + f.name); } catch { toast('❌ Invalid JSON file', 'error'); } };
+  r.readAsText(f);
+});
+
+// Demo data loader — tries to fetch report.json from same directory
+function loadDemo() {
+  fetch('reports/report.json')
+    .then(r => { if(!r.ok) throw new Error(); return r.json(); })
+    .then(d => { loadData(d); toast('✅ Demo data loaded from reports/report.json'); })
+    .catch(() => {
+      // Fallback: try demo_output
+      fetch('demo_output/report.json')
+        .then(r => { if(!r.ok) throw new Error(); return r.json(); })
+        .then(d => { loadData(d); toast('✅ Demo data loaded'); })
+        .catch(() => toast('⚠️ Could not auto-load. Please use Load button or drag-drop report.json', 'warn'));
+    });
+}
+
+// ── Main data loader ─────────────────────────────────────────────────────────
+function loadData(d) {
+  DATA = d;
+
+  // Switch to overview
+  document.getElementById('page-empty').classList.remove('active');
+  showPage('overview');
+
+  // Update topbar
+  document.getElementById('top-scan-time').textContent = d.scan_timestamp || 'Unknown time';
+
+  // Update sidebar badges
+  document.getElementById('nb-hosts').textContent    = d.total_hosts_scanned || 0;
+  document.getElementById('nb-services').textContent = countAllServices();
+  document.getElementById('nb-risk').textContent     = (d.risk_breakdown?.CRITICAL||0) + (d.risk_breakdown?.HIGH||0);
+
+  buildSidebarRisk();
+  buildStatCards();
+  buildDonut();
+  buildServiceBars();
+  buildGlanceTable();
+  buildHostCards();
+  buildServiceTable();
+  buildRiskPage();
+  buildLogPage();
+
+  animateNumbers();
+}
+
+function countAllServices() {
+  let n = 0;
+  (DATA.hosts||[]).forEach(h => { n += (h.services||[]).filter(s => s.state==='open').length; });
+  return n;
+}
+
+// ── Sidebar risk ──────────────────────────────────────────────────────────────
+function buildSidebarRisk() {
+  const rb = DATA.risk_breakdown || {};
+  const total = Object.values(rb).reduce((a,b)=>a+b,0) || 1;
+  const levels = ['CRITICAL','HIGH','MEDIUM','LOW','INFO'];
+  document.getElementById('sidebar-risk').innerHTML = levels.map(l => `
+    <div class="risk-row" onclick="showPage('risk')">
+      <div class="risk-dot" style="background:${RISK_COLORS[l]};box-shadow:0 0 6px ${RISK_COLORS[l]}55;"></div>
+      <span class="risk-name" style="font-size:0.76rem;color:var(--text2);">${l}</span>
+      <span class="risk-num" style="font-size:0.82rem;color:${RISK_COLORS[l]};">${rb[l]||0}</span>
+    </div>`).join('');
+}
+
+// ── Stat cards ────────────────────────────────────────────────────────────────
+function buildStatCards() {
+  const d = DATA;
+  const rb = d.risk_breakdown || {};
+  const cards = [
+    { icon:'🖥️', val: d.total_hosts_scanned||0, label:'Total Hosts',     c:'#00d4ff' },
+    { icon:'🟢', val: d.hosts_up||0,             label:'Hosts Online',    c:'#22c55e' },
+    { icon:'🔴', val: d.hosts_down||0,           label:'Hosts Offline',   c:'#ef4444' },
+    { icon:'🔓', val: d.total_open_ports||0,     label:'Open Ports',      c:'#f97316' },
+    { icon:'⚙️', val: d.unique_services||0,      label:'Unique Services', c:'#eab308' },
+    { icon:'🚨', val: rb.CRITICAL||0,            label:'Critical Ports',  c:'#ef4444' },
+    { icon:'🟠', val: rb.HIGH||0,                label:'High Risk',       c:'#f97316' },
+    { icon:'🟡', val: rb.MEDIUM||0,              label:'Medium Risk',     c:'#eab308' },
+  ];
+  document.getElementById('stat-grid').innerHTML = cards.map(c => `
+    <div class="stat-card" style="--c:${c.c};">
+      <div class="stat-icon">${c.icon}</div>
+      <div class="stat-val" data-target="${c.val}">0</div>
+      <div class="stat-label">${c.label}</div>
+    </div>`).join('');
+  document.getElementById('ov-subtitle').textContent =
+    `Scanned at ${DATA.scan_timestamp||'unknown'} · Generator: ${DATA.generator||'VulnPrioritizer'}`;
+}
+
+function animateNumbers() {
+  document.querySelectorAll('.stat-val[data-target]').forEach(el => {
+    const target = parseInt(el.dataset.target, 10);
+    let current = 0;
+    const step = Math.max(1, Math.ceil(target / 40));
+    const iv = setInterval(() => {
+      current = Math.min(current + step, target);
+      el.textContent = current.toLocaleString();
+      if (current >= target) clearInterval(iv);
+    }, 30);
+  });
+}
+
+// ── Donut chart ───────────────────────────────────────────────────────────────
+function buildDonut() {
+  const rb = DATA.risk_breakdown || {};
+  const levels = ['CRITICAL','HIGH','MEDIUM','LOW','INFO'];
+  const vals   = levels.map(l => rb[l]||0);
+  const total  = vals.reduce((a,b)=>a+b,0);
+
+  document.getElementById('donut-total').textContent = total;
+
+  const canvas = document.getElementById('donut-canvas');
+  const ctx    = canvas.getContext('2d');
+  const cx = 80, cy = 80, r = 64, ir = 44;
+  ctx.clearRect(0,0,160,160);
+
+  if (total === 0) {
+    ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 20; ctx.stroke();
+    return;
+  }
+
+  let angle = -Math.PI / 2;
+  vals.forEach((v, i) => {
+    if (!v) return;
+    const slice = (v / total) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, angle, angle + slice);
+    ctx.closePath();
+    ctx.fillStyle = RISK_COLORS[levels[i]];
+    ctx.fill();
+    angle += slice;
+  });
+
+  // Inner hole
+  ctx.beginPath(); ctx.arc(cx, cy, ir, 0, Math.PI*2);
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '#111827';
+  ctx.fill();
+
+  // Legend
+  document.getElementById('donut-legend').innerHTML = levels.map((l,i) => `
+    <div style="display:flex;align-items:center;gap:8px;font-size:0.78rem;">
+      <div style="width:10px;height:10px;border-radius:50%;background:${RISK_COLORS[l]};box-shadow:0 0 6px ${RISK_COLORS[l]}66;flex-shrink:0;"></div>
+      <span style="color:var(--text2);">${l}</span>
+      <strong style="margin-left:auto;color:${RISK_COLORS[l]};">${vals[i]}</strong>
+    </div>`).join('');
+}
+
+// ── Service bars ──────────────────────────────────────────────────────────────
+function buildServiceBars() {
+  const freq = DATA.service_frequency || {};
+  const items = Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  const max   = items[0]?.[1] || 1;
+  document.getElementById('svc-bars').innerHTML = items.map(([svc, count], i) => `
+    <div class="svc-bar-row">
+      <span class="svc-name">${svc}</span>
+      <div class="svc-track">
+        <div class="svc-fill" style="width:0%;background:${SVC_GRAD[i%SVC_GRAD.length]};" data-pct="${(count/max*100).toFixed(1)}"></div>
+      </div>
+      <span class="svc-count">${count}</span>
+    </div>`).join('') || '<div style="color:var(--text3);font-size:0.82rem;">No services found</div>';
+
+  // Animate bars
+  setTimeout(() => {
+    document.querySelectorAll('.svc-fill[data-pct]').forEach(el => {
+      el.style.width = el.dataset.pct + '%';
+    });
+  }, 100);
+}
+
+// ── Glance table ──────────────────────────────────────────────────────────────
+function buildGlanceTable() {
+  const hosts = DATA.hosts || [];
+  document.getElementById('glance-body').innerHTML = hosts.map(h => {
+    const topRisk = getTopRisk(h);
+    const hostname = (h.hostnames||[]).join(', ') || '—';
+    return `<tr>
+      <td><code>${h.ip}</code></td>
+      <td style="color:var(--text2);font-size:0.82rem;">${hostname}</td>
+      <td><span class="badge b-${h.status}">${h.status==='up'?'🟢':'🔴'} ${(h.status||'').toUpperCase()}</span></td>
+      <td style="font-size:0.82rem;color:var(--text2);">${h.os||'Unknown'}</td>
+      <td><strong style="color:var(--accent);">${h.open_port_count||0}</strong></td>
+      <td>${riskBadge(topRisk)}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text3);">No hosts found</td></tr>';
+}
+
+function getTopRisk(host) {
+  let best = 'INFO';
+  (host.services||[]).forEach(s => {
+    if (s.state === 'open' && (RISK_ORDER[s.risk]||4) < (RISK_ORDER[best]||4)) best = s.risk;
+  });
+  return best;
+}
+
+// ── Host cards ────────────────────────────────────────────────────────────────
+function buildHostCards() {
+  const hosts = DATA.hosts || [];
+  document.getElementById('host-cards-container').innerHTML = hosts.map((h, i) => {
+    const hostname = (h.hostnames||[]).join(', ') || '—';
+    const topRisk  = getTopRisk(h);
+    const svcs = (h.services||[]);
+    const openSvcs = svcs.filter(s=>s.state==='open');
+    const accentC = RISK_COLORS[topRisk] || 'var(--accent)';
+
+    const portRows = svcs.map(s => `
+      <tr>
+        <td><code>${s.port}/${s.protocol}</code></td>
+        <td><span class="badge b-${s.state}">${s.state}</span></td>
+        <td style="color:var(--text2);">${s.service}</td>
+        <td style="color:var(--text2);font-size:0.78rem;max-width:200px;">${s.version}</td>
+        <td>${riskBadge(s.risk)}</td>
+        <td style="font-size:0.72rem;color:var(--text3);max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${(s.cpe||[]).join(', ')||'—'}</td>
+      </tr>`).join('');
+
+    return `
+    <div class="host-card-wrap" id="hcw-${i}"
+      data-ip="${h.ip}"
+      data-hostname="${hostname}"
+      data-status="${h.status}"
+      data-os="${h.os||''}"
+      data-services="${svcs.map(s=>s.service+' '+s.port).join(' ')}"
+      data-risk="${topRisk}"
+      style="margin-bottom:10px;">
+      <div style="
+        background:var(--surface);
+        border:1px solid var(--border);
+        border-left:3px solid ${accentC};
+        border-radius:var(--radius);
+        overflow:hidden;
+        transition:border-color 0.2s,box-shadow 0.2s;
+      " onmouseover="this.style.boxShadow='0 0 20px ${accentC}22'" onmouseout="this.style.boxShadow=''">
+        <!-- Header -->
+        <div onclick="toggleHostCard(${i})" style="
+          padding:14px 18px;
+          display:flex;align-items:center;justify-content:space-between;gap:12px;
+          cursor:pointer;user-select:none;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div style="
+              width:38px;height:38px;border-radius:50%;
+              border:2px solid ${accentC}44;
+              background:${accentC}11;
+              display:flex;align-items:center;justify-content:center;
+              font-size:1rem;
+            ">${h.status==='up'?'🟢':'🔴'}</div>
+            <div>
+              <div style="font-size:0.96rem;font-weight:700;font-family:monospace;">${h.ip}</div>
+              <div style="font-size:0.76rem;color:var(--text2);margin-top:1px;">${hostname}</div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="badge b-${h.status}">${h.status.toUpperCase()}</span>
+            ${riskBadge(topRisk)}
+            <span style="font-size:0.76rem;background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:2px 10px;color:var(--text2);">${h.os||'Unknown OS'}</span>
+            <span style="font-size:0.76rem;background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:2px 10px;color:var(--accent);">${openSvcs.length} open</span>
+            <span id="hci-${i}" style="color:var(--text3);font-size:0.8rem;transition:transform 0.25s;">▼</span>
+          </div>
+        </div>
+        <!-- Expanded -->
+        <div id="hcb-${i}" style="display:none;border-top:1px solid var(--border);">
+          <div style="display:flex;gap:24px;padding:12px 18px;background:var(--bg2);flex-wrap:wrap;font-size:0.78rem;">
+            <div><span style="color:var(--text3);">MAC:</span> <code>${h.mac||'—'}</code>${h.mac_vendor?' ('+h.mac_vendor+')':''}</div>
+            <div><span style="color:var(--text3);">OS Accuracy:</span> <code>${h.os_details?.accuracy||'—'}%</code></div>
+            <div><span style="color:var(--text3);">OS Family:</span> <code>${h.os_details?.family||'—'}</code></div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="data-table">
+              <thead><tr>
+                <th>Port/Proto</th><th>State</th><th>Service</th>
+                <th>Version</th><th>Risk</th><th>CPE</th>
+              </tr></thead>
+              <tbody>${portRows||'<tr><td colspan="6" style="text-align:center;color:var(--text3);">No ports</td></tr>'}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }).join('') || '<div style="color:var(--text3);text-align:center;padding:40px;">No hosts found</div>';
+}
+
+function toggleHostCard(i) {
+  const body = document.getElementById('hcb-' + i);
+  const icon = document.getElementById('hci-' + i);
+  const isOpen = body.style.display !== 'none';
+  body.style.display = isOpen ? 'none' : 'block';
+  icon.style.transform = isOpen ? '' : 'rotate(180deg)';
+  icon.style.color = isOpen ? 'var(--text3)' : 'var(--accent)';
+}
+
+function expandAllHosts()   { (DATA.hosts||[]).forEach((_,i) => { document.getElementById('hcb-'+i).style.display='block'; document.getElementById('hci-'+i).style.transform='rotate(180deg)'; document.getElementById('hci-'+i).style.color='var(--accent)'; }); }
+function collapseAllHosts() { (DATA.hosts||[]).forEach((_,i) => { document.getElementById('hcb-'+i).style.display='none';  document.getElementById('hci-'+i).style.transform=''; document.getElementById('hci-'+i).style.color='var(--text3)'; }); }
+
+function filterHosts() {
+  const q      = document.getElementById('host-filter').value.toLowerCase();
+  const status = document.getElementById('host-status-filter').value.toLowerCase();
+  const risk   = document.getElementById('host-risk-filter').value.toUpperCase();
+  document.querySelectorAll('.host-card-wrap').forEach(el => {
+    const text  = (el.dataset.ip+' '+el.dataset.hostname+' '+el.dataset.os+' '+el.dataset.services).toLowerCase();
+    const qOk   = !q || text.includes(q);
+    const sOk   = !status || el.dataset.status === status;
+    const rOk   = !risk   || RISK_ORDER[el.dataset.risk] <= RISK_ORDER[risk];
+    el.style.display = (qOk && sOk && rOk) ? '' : 'none';
+  });
+}
+
+// ── Service table ─────────────────────────────────────────────────────────────
+let svcTableData = [];
+let svcSortCol = -1, svcSortAsc = true;
+
+function buildServiceTable() {
+  svcTableData = [];
+  (DATA.hosts||[]).forEach(h => {
+    (h.services||[]).forEach(s => {
+      svcTableData.push({ ip: h.ip, ...s });
+    });
+  });
+  renderSvcTable(svcTableData);
+}
+
+function renderSvcTable(rows) {
+  document.getElementById('svc-body').innerHTML = rows.map(s => `
+    <tr data-ip="${s.ip}" data-port="${s.port}" data-state="${s.state}" data-service="${s.service||''}" data-risk="${s.risk||'INFO'}">
+      <td><code>${s.ip}</code></td>
+      <td><code>${s.port}</code></td>
+      <td style="color:var(--text2);">${s.protocol}</td>
+      <td><span class="badge b-${s.state}">${s.state}</span></td>
+      <td>${s.service||'—'}</td>
+      <td style="font-size:0.78rem;color:var(--text2);max-width:200px;">${s.version||'—'}</td>
+      <td>${riskBadge(s.risk||'INFO')}</td>
+      <td style="font-size:0.72rem;color:var(--text3);max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${(s.cpe||[]).join(', ')||'—'}</td>
+    </tr>`).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--text3);">No services</td></tr>';
+}
+
+function filterServices() {
+  const q     = document.getElementById('svc-filter').value.toLowerCase();
+  const state = document.getElementById('svc-state-filter').value;
+  const risk  = document.getElementById('svc-risk-filter').value;
+  const rows  = document.querySelectorAll('#svc-body tr[data-ip]');
+  rows.forEach(r => {
+    const text = r.textContent.toLowerCase();
+    const qOk  = !q     || text.includes(q);
+    const sOk  = !state || r.dataset.state === state;
+    const rOk  = !risk  || r.dataset.risk  === risk;
+    r.style.display = (qOk && sOk && rOk) ? '' : 'none';
+  });
+}
+
+function sortSvcTable(col) {
+  if (svcSortCol === col) svcSortAsc = !svcSortAsc;
+  else { svcSortCol = col; svcSortAsc = true; }
+  const keys = ['ip','port','protocol','state','service','version','risk','cpe'];
+  const key  = keys[col];
+  const sorted = [...svcTableData].sort((a,b) => {
+    let va = key==='risk' ? (RISK_ORDER[a[key]]??9) : String(a[key]||'');
+    let vb = key==='risk' ? (RISK_ORDER[b[key]]??9) : String(b[key]||'');
+    if (key==='port') { va=parseInt(a[key]||0); vb=parseInt(b[key]||0); }
+    if (va < vb) return svcSortAsc ? -1 : 1;
+    if (va > vb) return svcSortAsc ?  1 : -1;
+    return 0;
+  });
+  renderSvcTable(sorted);
+}
+
+// ── Risk page ─────────────────────────────────────────────────────────────────
+function buildRiskPage() {
+  const hosts = DATA.hosts || [];
+
+  // Critical list
+  const critPorts = [];
+  const highPorts = [];
+  hosts.forEach(h => {
+    (h.services||[]).forEach(s => {
+      if (s.state === 'open') {
+        if (s.risk === 'CRITICAL') critPorts.push({ ip: h.ip, ...s });
+        if (s.risk === 'HIGH')     highPorts.push({ ip: h.ip, ...s });
+      }
+    });
+  });
+
+  const riskItemHtml = (items) => items.map(s => `
+    <div class="risk-item">
+      <div class="risk-item-dot" style="background:${RISK_COLORS[s.risk]};box-shadow:0 0 8px ${RISK_COLORS[s.risk]}88;"></div>
+      <div class="risk-item-info">
+        <div class="risk-item-host">${s.ip} — ${s.service}</div>
+        <div class="risk-item-detail">${s.version||'Version unknown'}</div>
+      </div>
+      <div class="risk-item-right">
+        <div class="risk-item-port">${s.port}/${s.protocol}</div>
+        <div class="risk-item-svc">${s.reason||''}</div>
+      </div>
+      ${riskBadge(s.risk)}
+    </div>`).join('');
+
+  document.getElementById('crit-list').innerHTML = critPorts.length
+    ? riskItemHtml(critPorts)
+    : '<div style="color:var(--text3);font-size:0.82rem;padding:8px;">No critical ports found 🎉</div>';
+
+  document.getElementById('risk-all-list').innerHTML = [...critPorts, ...highPorts].length
+    ? riskItemHtml([...critPorts, ...highPorts])
+    : '<div style="color:var(--text3);font-size:0.82rem;padding:8px;">No critical or high risk ports found 🎉</div>';
+}
+
+// Bar chart (risk by host)
+function drawBarChart() {
+  if (!DATA) return;
+  const hosts  = DATA.hosts || [];
+  const canvas = document.getElementById('bar-canvas');
+  const ctx    = canvas.getContext('2d');
+  const W = canvas.parentElement.clientWidth - 40 || 400;
+  const H = 200;
+  canvas.width  = W;
+  canvas.height = H;
+  ctx.clearRect(0,0,W,H);
+
+  const levels = ['CRITICAL','HIGH','MEDIUM','LOW','INFO'];
+  const labels = hosts.map(h => h.ip.split('.').slice(-2).join('.'));
+  const datasets = levels.map(l => ({
+    label: l, color: RISK_COLORS[l],
+    data: hosts.map(h => (h.services||[]).filter(s=>s.state==='open'&&s.risk===l).length)
+  }));
+
+  const maxVal = Math.max(1, ...datasets.map(d=>Math.max(...d.data)));
+  const barW   = Math.min(24, (W - 60) / (hosts.length * levels.length + hosts.length));
+  const groupW = barW * levels.length + 4;
+  const startX = 50;
+  const chartH = H - 36;
+
+  // Y grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.lineWidth = 1;
+  for (let i=0;i<=4;i++) {
+    const y = chartH - (i/4)*chartH + 10;
+    ctx.beginPath(); ctx.moveTo(startX-4,y); ctx.lineTo(W-10,y); ctx.stroke();
+    ctx.fillStyle='rgba(148,163,184,0.5)';
+    ctx.font='10px monospace';
+    ctx.fillText(Math.round(maxVal*i/4), 4, y+4);
+  }
+
+  hosts.forEach((h, hi) => {
+    const gx = startX + hi * (groupW + 10);
+    datasets.forEach((ds, di) => {
+      const val = ds.data[hi];
+      if (!val) return;
+      const bh = (val / maxVal) * (chartH - 10);
+      const bx = gx + di * barW;
+      const by = chartH + 10 - bh;
+
+      ctx.fillStyle = ds.color;
+      ctx.shadowColor = ds.color;
+      ctx.shadowBlur  = 6;
+      // Rounded top
+      const rad = 2;
+      ctx.beginPath();
+      ctx.moveTo(bx+rad, by); ctx.lineTo(bx+barW-rad, by);
+      ctx.arcTo(bx+barW,by, bx+barW,by+rad, rad);
+      ctx.lineTo(bx+barW, by+bh); ctx.lineTo(bx, by+bh);
+      ctx.arcTo(bx,by, bx+rad,by, rad);
+      ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0;
+    });
+    // X label
+    ctx.fillStyle='rgba(148,163,184,0.6)'; ctx.font='9px monospace';
+    ctx.fillText(labels[hi]||h.ip, gx, H-4);
+  });
+}
+
+// ── Log page ──────────────────────────────────────────────────────────────────
+function buildLogPage() {
+  const meta = DATA.scan_metadata?.[0] || {};
+  document.getElementById('meta-info').innerHTML = `
+    <div><span style="color:var(--text3);">Scan Time:</span> <code>${DATA.scan_timestamp||'—'}</code></div>
+    <div><span style="color:var(--text3);">Generator:</span> <code>${DATA.generator||'—'}</code></div>
+    <div><span style="color:var(--text3);">Nmap Version:</span> <code>${meta.nmap_version||'—'}</code></div>
+    <div><span style="color:var(--text3);">Nmap Args:</span> <code>${meta.nmap_args||'—'}</code></div>
+    <div><span style="color:var(--text3);">Hosts Up:</span> <code>${DATA.hosts_up||0}</code></div>
+    <div><span style="color:var(--text3);">Hosts Down:</span> <code>${DATA.hosts_down||0}</code></div>
+    <div><span style="color:var(--text3);">Open Ports:</span> <code>${DATA.total_open_ports||0}</code></div>
+    <div><span style="color:var(--text3);">Unique Services:</span> <code>${DATA.unique_services||0}</code></div>
+    <div><span style="color:var(--text3);">Scan Duration:</span> <code>${meta.scan_elapsed_s||'—'}s</code></div>`;
+
+  const hosts   = DATA.hosts || [];
+  const tl_items = [
+    { type:'info',    time: DATA.scan_timestamp, msg: `🚀 Scan session started — ${hosts.length} host(s) queued` },
+    ...hosts.map(h => ({
+      type: h.status==='up' ? 'success' : 'warn',
+      time: h.start_time ? new Date(parseInt(h.start_time)*1000).toISOString() : '—',
+      msg:  `${h.status==='up'?'✅':'❌'} ${h.ip}${(h.hostnames||[]).length?' ('+h.hostnames[0]+')':''} — ${h.status.toUpperCase()} · ${h.open_port_count||0} open ports`
+    })),
+    { type:'info', time: DATA.scan_timestamp, msg: `📋 Parsing complete — ${DATA.total_open_ports||0} open ports extracted` },
+    { type:'success', time: DATA.scan_timestamp, msg: `🎉 Reports generated successfully` },
+  ];
+  document.getElementById('timeline').innerHTML = tl_items.map(t => `
+    <div class="tl-item tl-${t.type}">
+      <div class="tl-dot"></div>
+      <div class="tl-time">${t.time}</div>
+      <div class="tl-msg">${t.msg}</div>
+    </div>`).join('');
+
+  document.getElementById('raw-json').textContent = JSON.stringify(DATA, null, 2).slice(0, 5000) + '\n… (truncated for display)';
+}
+
+// ── CSV Export ────────────────────────────────────────────────────────────────
+function exportCSV() {
+  if (!DATA) { toast('⚠️ Load a report first', 'warn'); return; }
+  const rows = [['IP','Hostname','Status','OS','Port','Protocol','State','Service','Version','Risk','CPE']];
+  (DATA.hosts||[]).forEach(h => {
+    const hn = (h.hostnames||[]).join(';');
+    (h.services||[]).forEach(s => {
+      rows.push([h.ip, hn, h.status, h.os||'', s.port, s.protocol, s.state, s.service, s.version, s.risk, (s.cpe||[]).join(';')]);
+    });
+  });
+  const csv  = rows.map(r=>r.map(v=>'"'+String(v||'').replace(/"/g,'""')+'"').join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const a    = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'vulnprioritizer_export.csv';
+  a.click();
+  toast('✅ CSV exported!');
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function riskBadge(risk) {
+  const cls = { CRITICAL:'b-critical', HIGH:'b-high', MEDIUM:'b-medium', LOW:'b-low', INFO:'b-info' };
+  return `<span class="badge ${cls[risk]||'b-info'}">${risk||'INFO'}</span>`;
+}
+
+// ── Toast notifications ───────────────────────────────────────────────────────
+function toast(msg, type='info') {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  if (type==='error') t.style.borderLeftColor='var(--red)';
+  if (type==='warn')  t.style.borderLeftColor='var(--yellow)';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => { t.classList.add('hide'); setTimeout(() => t.remove(), 350); }, 3500);
+}
+
+// ── Auto-load on page open ────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  // Try to auto-load report.json silently
+  fetch('reports/report.json')
+    .then(r => r.ok ? r.json() : fetch('demo_output/report.json').then(r2 => r2.ok ? r2.json() : null))
+    .then(d => { if(d) { loadData(d); toast('✅ Auto-loaded report.json'); } })
+    .catch(() => {});
+});
+</script>
+</body>
+</html>
